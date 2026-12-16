@@ -1,0 +1,13 @@
+{"timestamp":"2026-12-10 16:49:45","pid":21044,"query":"anillo rojo","origen_respuesta":"MOTOR_BUSQUEDA","tiempo_cache_ms":0.072,"tiempo_motor_ms":0.174,"tiempo_total_ms":8.255,"topk":5,"cantidad_resultados":5}
+{"timestamp":"2026-12-10 16:49:45","pid":21044,"query":"quijote molino","origen_respuesta":"MOTOR_BUSQUEDA","tiempo_cache_ms":0.039,"tiempo_motor_ms":0.145,"tiempo_total_ms":8.072,"topk":5,"cantidad_resultados":5}
+{"timestamp":"2026-12-10 16:49:45","pid":21044,"query":"guerra paz","origen_respuesta":"MOTOR_BUSQUEDA","tiempo_cache_ms":0.046,"tiempo_motor_ms":0.277,"tiempo_total_ms":7.455,"topk":5,"cantidad_resultados":5}
+{"timestamp":"2026-12-10 16:49:45","pid":21044,"query":"tesoro isla","origen_respuesta":"MOTOR_BUSQUEDA","tiempo_cache_ms":0.026,"tiempo_motor_ms":0.149,"tiempo_total_ms":4.594,"topk":5,"cantidad_resultados":5}
+{"timestamp":"2026-12-10 16:49:45","pid":21044,"query":"alicia mar","origen_respuesta":"MOTOR_BUSQUEDA","tiempo_cache_ms":0.03,"tiempo_motor_ms":0.111,"tiempo_total_ms":4.513,"topk":5,"cantidad_resultados":5}
+{"timestamp":"2026-12-10 16:49:45","pid":21044,"query":"anillo rojo","origen_respuesta":"CACHE","tiempo_cache_ms":0.026,"tiempo_motor_ms":0,"tiempo_total_ms":1.186,"topk":5,"cantidad_resultados":5}
+{"timestamp":"2026-12-10 16:49:45","pid":21044,"query":"quijote molino","origen_respuesta":"CACHE","tiempo_cache_ms":0.016,"tiempo_motor_ms":0,"tiempo_total_ms":1.628,"topk":5,"cantidad_resultados":5}
+{"timestamp":"2026-12-10 16:49:45","pid":21044,"query":"guerra paz","origen_respuesta":"CACHE","tiempo_cache_ms":0.02,"tiempo_motor_ms":0,"tiempo_total_ms":1.053,"topk":5,"cantidad_resultados":5}
+{"timestamp":"2026-12-10 16:49:45","pid":21044,"query":"tesoro isla","origen_respuesta":"CACHE","tiempo_cache_ms":0.015,"tiempo_motor_ms":0,"tiempo_total_ms":1.215,"topk":5,"cantidad_resultados":5}
+{"timestamp":"2026-12-10 16:49:45","pid":21044,"query":"principito rosa","origen_respuesta":"MOTOR_BUSQUEDA","tiempo_cache_ms":0.023,"tiempo_motor_ms":0.1,"tiempo_total_ms":3.372,"topk":5,"cantidad_resultados":5}
+{"timestamp":"2026-12-10 16:49:45","pid":21044,"query":"alicia mar","origen_respuesta":"MOTOR_BUSQUEDA","tiempo_cache_ms":0.028,"tiempo_motor_ms":0.111,"tiempo_total_ms":3.211,"topk":5,"cantidad_resultados":5}
+{"timestamp":"2026-12-10 16:49:45","pid":21044,"query":"xyz123","origen_respuesta":"MOTOR_BUSQUEDA","tiempo_cache_ms":0.021,"tiempo_motor_ms":0.024,"tiempo_total_ms":1.765,"topk":5,"cantidad_resultados":0}
+{"timestamp":"2026-12-10 17:12:40","pid":3976,"query":"quijote molino","origen_respuesta":"MOTOR_BUSQUEDA","tiempo_cache_ms":0.019,"tiempo_motor_ms":0.043,"tiempo_total_ms":2.413,"topk":5,"cantidad_resultados":5}

@@ -51,36 +51,45 @@ static int g_metaTablero = 0;
 static int g_carasDado = 0;
 static bool g_partidaIniciada = false;
 static bool g_partidaFinalizada = false;
+static int g_idPartida = 1;
 
 static string g_archivoLog = "";
 static mt19937 g_rng(static_cast<unsigned int>(chrono::system_clock::now().time_since_epoch().count()));
 
+// ─── Detectar siguiente id_partida disponible en el log ──
+static int detectarSiguienteIdPartida(const string& rutaLog) {
+    ifstream f(rutaLog);
+    if (!f.is_open()) return 1;
+
+    int maxId = 0;
+    string linea;
+    while (getline(f, linea)) {
+        if (linea.empty()) continue;
+        size_t semi = linea.find(';');
+        if (semi == string::npos) continue;
+        string col0 = linea.substr(0, semi);
+        if (!col0.empty() && all_of(col0.begin(), col0.end(), ::isdigit)) {
+            try {
+                int id = stoi(col0);
+                if (id > maxId) maxId = id;
+            } catch (...) {}
+        }
+    }
+    return maxId + 1;
+}
+
 // ─── Función de Registro de Log ──────────────────────────
-// Formato requerido: YYYY-MM-DD HH:MM:SS;jugador;equipo;ACCION;detalle
-static void registrarLog(const string& jugador, const string& equipo, const string& accion, const string& detalle = "") {
+// Formato Entrega 4 (6 columnas): id_partida;YYYY-MM-DD HH:MM:SS;jugador;equipo;accion;valor
+static void registrarLog(const string& jugador, const string& equipo, const string& accion, const string& valor = "-") {
     lock_guard<mutex> lock(g_mutexLog);
 
-    auto ahora = chrono::system_clock::now();
-    time_t tiempoT = chrono::system_clock::to_time_t(ahora);
-    tm tmInfo;
-#ifdef _WIN32
-    localtime_s(&tmInfo, &tiempoT);
-#else
-    localtime_r(&tiempoT, &tmInfo);
-#endif
+    string ts = obtenerTimestampActual();
+    string valFinal = valor.empty() ? "-" : valor;
+    string lineaLog = to_string(g_idPartida) + ";" + ts + ";" + jugador + ";" + equipo + ";" + accion + ";" + valFinal;
 
-    stringstream ssFecha;
-    ssFecha << put_time(&tmInfo, "%Y-%m-%d %H:%M:%S");
-
-    string lineaLog = ssFecha.str() + ";" + jugador + ";" + equipo + ";" + accion;
-    if (!detalle.empty()) {
-        lineaLog += ";" + detalle;
-    }
-
-    // Mostrar en consola del servidor
     cout << "[LOG] " << lineaLog << endl;
 
-    // Persistir en archivo de log
+    asegurarDirectorioPadre(g_archivoLog);
     ofstream fLog(g_archivoLog, ios::app);
     if (fLog.is_open()) {
         fLog << lineaLog << "\n";
@@ -109,6 +118,28 @@ static string g_proximoEquipo = "EquipoA";
 static size_t g_idxRotacionA = 0;
 static size_t g_idxRotacionB = 0;
 
+static void reiniciarEstadoNuevaPartida() {
+    g_jugadores.clear();
+    g_posEquipoA = 0;
+    g_posEquipoB = 0;
+    g_partidaIniciada = false;
+    g_partidaFinalizada = false;
+    g_jugadorEnTurno = nullptr;
+    g_proximoEquipo = "EquipoA";
+    g_idxRotacionA = 0;
+    g_idxRotacionB = 0;
+    g_idPartida++;
+    cout << "\n[SERVIDOR] Sala reiniciada. Listo para Partida #" << g_idPartida << "." << endl;
+}
+
+static int contarJugadoresActivos() {
+    int count = 0;
+    for (const auto& j : g_jugadores) {
+        if (j->activo) count++;
+    }
+    return count;
+}
+
 static vector<shared_ptr<Jugador>> obtenerActivosEquipo(const string& equipo) {
     vector<shared_ptr<Jugador>> res;
     for (const auto& j : g_jugadores) {
@@ -128,7 +159,6 @@ static shared_ptr<Jugador> obtenerSiguienteTurno() {
         return nullptr;
     }
 
-    // Determinar qué equipo debe jugar (alternando, a menos que un equipo no tenga activos)
     string equipoElegido = g_proximoEquipo;
     if (equipoElegido == "EquipoA" && activosA.empty()) {
         equipoElegido = "EquipoB";
@@ -163,12 +193,9 @@ static void notificarTurnoYTablero() {
     auto jTurno = obtenerTurnoActual();
     if (!jTurno) return;
 
-    // Enviar posiciones actuales del tablero
     broadcast("TABLERO|" + to_string(g_posEquipoA) + "|" + to_string(g_posEquipoB) + "|" + to_string(g_metaTablero));
-    
-    // Anunciar turno
     broadcast("TURNO|" + jTurno->nombre + "|" + jTurno->equipo);
-    registrarLog(jTurno->nombre, jTurno->equipo, "CAMBIO_TURNO");
+    registrarLog(jTurno->nombre, jTurno->equipo, "CAMBIO_TURNO", "-");
 }
 
 // ─── Verificar condición de inicio ───────────────────────
@@ -188,13 +215,12 @@ static void verificarCondicionInicio() {
     if (cantA >= 2 && cantB >= 2) {
         g_partidaIniciada = true;
         cout << "\n==========================================" << endl;
-        cout << "  [SERVIDOR] CONDICION DE INICIO CUMPLIDA!" << endl;
-        cout << "  Iniciando partida multiplayer..." << endl;
+        cout << "  [SERVIDOR] PARTIDA #" << g_idPartida << " INICIADA!" << endl;
         cout << "==========================================" << endl;
 
-        registrarLog("SISTEMA", "TODOS", "INICIO_PARTIDA", "Tablero=" + to_string(g_metaTablero) + ";Dado=" + to_string(g_carasDado));
-        broadcast("INICIO|Comienza la partida! Meta: " + to_string(g_metaTablero) + " casillas.");
-        
+        registrarLog("SISTEMA", "TODOS", "INICIO_PARTIDA", "Tablero=" + to_string(g_metaTablero) + ",Dado=" + to_string(g_carasDado));
+        broadcast("INICIO|Comienza la partida #" + to_string(g_idPartida) + "! Meta: " + to_string(g_metaTablero) + " casillas.");
+
         g_proximoEquipo = "EquipoA";
         g_idxRotacionA = 0;
         g_idxRotacionB = 0;
@@ -215,7 +241,6 @@ static void atenderCliente(SOCKET sockCliente) {
     while (true) {
         int bytesRecv = recv(sockCliente, buffer, sizeof(buffer) - 1, 0);
         if (bytesRecv <= 0) {
-            // Desconexión detectada
             break;
         }
 
@@ -229,7 +254,6 @@ static void atenderCliente(SOCKET sockCliente) {
             }
             if (linea.empty()) continue;
 
-            // Procesar comando del cliente
             stringstream ssCmd(linea);
             string comando;
             getline(ssCmd, comando, '|');
@@ -243,7 +267,15 @@ static void atenderCliente(SOCKET sockCliente) {
 
                 lock_guard<mutex> lock(g_mutexJuego);
 
-                // Si el nombre ya existe (ej. varios clientes con 'PorDefecto'), asignar sufijo único
+                if (g_partidaFinalizada) {
+                    if (contarJugadoresActivos() == 0) {
+                        reiniciarEstadoNuevaPartida();
+                    } else {
+                        enviarMensaje(sockCliente, "ERROR|Partida finalizando, intente reconectar en unos segundos.");
+                        continue;
+                    }
+                }
+
                 string nombreBase = nombre;
                 int sufijo = 2;
                 while (true) {
@@ -258,7 +290,6 @@ static void atenderCliente(SOCKET sockCliente) {
                     nombre = nombreBase + "_" + to_string(sufijo++);
                 }
 
-                // Asignar equipo
                 int conteoA = 0, conteoB = 0;
                 for (const auto& j : g_jugadores) {
                     if (j->activo) {
@@ -284,7 +315,7 @@ static void atenderCliente(SOCKET sockCliente) {
 
                 g_jugadores.push_back(jugadorActual);
 
-                registrarLog(nombre, equipoAsignado, "CONECTA");
+                registrarLog(nombre, equipoAsignado, "CONECTA", "-");
                 registrarLog(nombre, equipoAsignado, "ASIGNA_EQUIPO", equipoAsignado);
 
                 enviarMensaje(sockCliente, "ASIGNADO|" + nombre + "|" + equipoAsignado);
@@ -310,7 +341,6 @@ static void atenderCliente(SOCKET sockCliente) {
                     continue;
                 }
 
-                // Tirar dado de R caras
                 uniform_int_distribution<int> dist(1, g_carasDado);
                 int dado = dist(g_rng);
 
@@ -329,12 +359,10 @@ static void atenderCliente(SOCKET sockCliente) {
                     posNueva = g_posEquipoB;
                 }
 
-                registrarLog(jTurno->nombre, jTurno->equipo, "AVANZA", to_string(posAnterior) + ";" + to_string(posNueva));
+                registrarLog(jTurno->nombre, jTurno->equipo, "AVANZA", to_string(posAnterior) + "->" + to_string(posNueva));
 
-                // Notificar jugada a todos
                 broadcast("JUGADA|" + jTurno->nombre + "|" + jTurno->equipo + "|" + to_string(dado) + "|" + to_string(posAnterior) + "|" + to_string(posNueva));
 
-                // Verificar término
                 if (posNueva >= g_metaTablero) {
                     g_partidaFinalizada = true;
                     registrarLog(jTurno->nombre, jTurno->equipo, "GANA", "Posicion=" + to_string(posNueva));
@@ -342,7 +370,6 @@ static void atenderCliente(SOCKET sockCliente) {
 
                     broadcast("FIN|" + jTurno->equipo + "|" + jTurno->equipo + " alcanzo la casilla " + to_string(posNueva) + " y GANA LA CARRERA!");
                 } else {
-                    // Pasar al siguiente turno
                     obtenerSiguienteTurno();
                     notificarTurnoYTablero();
                 }
@@ -358,13 +385,16 @@ static void atenderCliente(SOCKET sockCliente) {
         lock_guard<mutex> lock(g_mutexJuego);
         if (jugadorActual && jugadorActual->activo) {
             jugadorActual->activo = false;
-            registrarLog(jugadorActual->nombre, jugadorActual->equipo, "DESCONECTA");
+            registrarLog(jugadorActual->nombre, jugadorActual->equipo, "DESCONECTA", "-");
             broadcast("INFO|El jugador '" + jugadorActual->nombre + "' se ha desconectado.");
 
-            // Si estaba en turno, avanzar al siguiente
             if (g_partidaIniciada && !g_partidaFinalizada && g_jugadorEnTurno == jugadorActual) {
                 obtenerSiguienteTurno();
                 notificarTurnoYTablero();
+            }
+
+            if ((g_partidaFinalizada || g_partidaIniciada) && contarJugadoresActivos() == 0) {
+                reiniciarEstadoNuevaPartida();
             }
         }
     }
@@ -382,10 +412,9 @@ int main() {
     cout << "  SERVIDOR DE JUEGO MULTIPLAYER (SOCKETS)" << endl;
     cout << "==========================================" << endl;
 
-    // 1. Leer y validar variables de entorno (sin nombres ni valores hardcodeados)
-    g_archivoLog = obtenerVariableEnvOConfig("GAME_LOG");
+    g_archivoLog = obtenerVariableConFallback({"PATH_LOG_JUEGO", "GAME_LOG"});
     if (g_archivoLog.empty()) {
-        cout << "[ERROR] La variable de entorno GAME_LOG no esta definida. Abortando." << endl;
+        cout << "[ERROR] La variable de entorno PATH_LOG_JUEGO / GAME_LOG no esta definida. Abortando." << endl;
         return 1;
     }
 
@@ -400,15 +429,16 @@ int main() {
     }
     g_metaTablero = metaX;
     g_carasDado = carasR;
+    g_idPartida = detectarSiguienteIdPartida(g_archivoLog);
 
     cout << "[CONFIG] Archivo de Log: " << g_archivoLog << endl;
+    cout << "[CONFIG] Proxima Partida: #" << g_idPartida << endl;
     cout << "[CONFIG] Puerto TCP    : " << puerto << endl;
     cout << "[CONFIG] Meta Tablero  : " << g_metaTablero << " casillas" << endl;
     cout << "[CONFIG] Caras del Dado: " << g_carasDado << endl;
     cout << "------------------------------------------" << endl;
 
 #ifdef _WIN32
-    // 2. Inicializar Winsock
     WSADATA wsaData;
     if (WSAStartup(MAKEWORD(2, 2), &wsaData) != 0) {
         cout << "[ERROR] Fallo al inicializar Winsock." << endl;
@@ -416,7 +446,6 @@ int main() {
     }
 #endif
 
-    // 3. Crear socket de escucha
     SOCKET serverSocket = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (serverSocket == INVALID_SOCKET) {
         cout << "[ERROR] No se pudo crear socket servidor." << endl;
@@ -426,7 +455,6 @@ int main() {
         return 1;
     }
 
-    // Reutilización de dirección
     int opt = 1;
     setsockopt(serverSocket, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&opt), sizeof(opt));
 
@@ -456,7 +484,6 @@ int main() {
     cout << "[INFO] Servidor activo escuchando en puerto " << puerto << "..." << endl;
     cout << "[INFO] Esperando conexiones de clientes. Presione Ctrl+C para finalizar.\n" << endl;
 
-    // 4. Bucle principal de aceptación de clientes
     vector<thread> hilosClientes;
 
     while (true) {
@@ -473,11 +500,9 @@ int main() {
         inet_ntop(AF_INET, &(clientAddr.sin_addr), ipCliente, INET_ADDRSTRLEN);
         cout << "[CONEXION] Nuevo cliente conectado desde " << ipCliente << ":" << ntohs(clientAddr.sin_port) << endl;
 
-        // Lanzar hilo independiente por cliente
         hilosClientes.emplace_back(atenderCliente, clientSocket);
     }
 
-    // Cierre controlado de recursos
     closesocket(serverSocket);
     for (auto& t : hilosClientes) {
         if (t.joinable()) t.join();
