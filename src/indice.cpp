@@ -40,55 +40,9 @@ static void procesarTextoLibro(const string& ruta, map<string, int>& conteoLocal
 
     string linea;
     while (getline(archivo, linea)) {
-        string palabraActual = "";
-        size_t i = 0;
-        size_t n = linea.size();
-
-        while (i < n) {
-            unsigned char c = static_cast<unsigned char>(linea[i]);
-
-            // Caracteres ASCII estándar
-            if (c < 128) {
-                if (isalnum(c)) {
-                    palabraActual += static_cast<char>(tolower(c));
-                } else {
-                    if (!palabraActual.empty()) {
-                        conteoLocal[palabraActual]++;
-                        palabraActual.clear();
-                    }
-                }
-                i++;
-            }
-            // Caracteres UTF-8 de 2 bytes (ej. Á, É, Í, Ó, Ú, Ñ, á, é, í, ó, ú, ñ, ü)
-            else if (c == 0xC3 && i + 1 < n) {
-                unsigned char c2 = static_cast<unsigned char>(linea[i + 1]);
-                palabraActual += static_cast<char>(0xC3);
-                // Si es mayúscula en UTF-8 (0x80 a 0x9F), pasar a minúscula (+ 0x20)
-                if (c2 >= 0x80 && c2 <= 0x9F) {
-                    palabraActual += static_cast<char>(c2 + 0x20);
-                } else {
-                    palabraActual += static_cast<char>(c2);
-                }
-                i += 2;
-            }
-            // Otros caracteres multibyte (puntuación especial como guiones largos —, comillas «», etc.)
-            else {
-                // Delimitador multibyte
-                if (!palabraActual.empty()) {
-                    conteoLocal[palabraActual]++;
-                    palabraActual.clear();
-                }
-                // Avanzar según la longitud del código UTF-8
-                if ((c & 0xE0) == 0xC0) i += 2;
-                else if ((c & 0xF0) == 0xE0) i += 3;
-                else if ((c & 0xF8) == 0xF0) i += 4;
-                else i++;
-            }
-        }
-
-        if (!palabraActual.empty()) {
-            conteoLocal[palabraActual]++;
-            palabraActual.clear();
+        vector<string> tokens = normalizarTokensUTF8(linea);
+        for (const auto& palabra : tokens) {
+            conteoLocal[palabra]++;
         }
     }
     archivo.close();
@@ -115,7 +69,7 @@ static void workerThread(int threadId) {
 
         // Registro de inicio en consola protegida
         sem_wait(&g_semConsola);
-        cout << "[Worker " << threadId << "] Iniciando procesamiento de libro ID " 
+        cout << "[Worker " << threadId << "] Iniciando procesamiento de libro ID "
              << libroActual.id << " (" << libroActual.nombreArchivo << ")..." << endl;
         sem_post(&g_semConsola);
 
@@ -134,33 +88,33 @@ static void workerThread(int threadId) {
 
         // Registro de finalización en consola protegida
         sem_wait(&g_semConsola);
-        cout << "[Worker " << threadId << "] Completado libro ID " << libroActual.id 
-             << " (" << conteoLocal.size() << " palabras unicas). Progreso: " 
+        cout << "[Worker " << threadId << "] Completado libro ID " << libroActual.id
+             << " (" << conteoLocal.size() << " palabras unicas). Progreso: "
              << progreso << " libros." << endl;
         sem_post(&g_semConsola);
     }
 }
 
 // ─── Función principal de creación del índice ─────────────
-void crearIndiceInvertidoParalelo() {
+int ejecutarGeneradorIndice() {
     cout << "\n==========================================" << endl;
     cout << "  CREACION PARALELA DE INDICE INVERTIDO" << endl;
     cout << "==========================================" << endl;
 
     // 1. Obtener y validar variables de entorno (sin nombres hardcodeados en código)
     string carpetaLibros = obtenerVariableEnvOConfig("LIBROS_DIR");
-    string archivoSalida = obtenerVariableEnvOConfig("INDICE_FILE");
-    string archivoMapa = obtenerVariableEnvOConfig("MAPA_LIBROS_FILE");
+    string archivoSalida = obtenerVariableConFallback({"PATH_INDICE_INVERTIDO", "INDICE_FILE"});
+    string archivoMapa = obtenerVariableConFallback({"PATH_MAPA_LIBROS", "MAPA_LIBROS_FILE"});
 
     if (carpetaLibros.empty() || archivoSalida.empty() || archivoMapa.empty()) {
-        cout << "[ERROR] Faltan variables de entorno requeridas (LIBROS_DIR, INDICE_FILE o MAPA_LIBROS_FILE). Abortando." << endl;
-        return;
+        cout << "[ERROR] Faltan variables de entorno requeridas (LIBROS_DIR, INDICE_FILE/PATH_INDICE_INVERTIDO o MAPA_LIBROS_FILE/PATH_MAPA_LIBROS). Abortando." << endl;
+        return 1;
     }
 
     int nThreads = 0;
     if (!validarVariableEntero("N_THREADS", nThreads, 1, 64)) {
         cout << "[ERROR] La variable N_THREADS es invalida o no esta definida. Abortando." << endl;
-        return;
+        return 1;
     }
 
     cout << "[CONFIG] Carpeta de libros: " << carpetaLibros << endl;
@@ -172,7 +126,7 @@ void crearIndiceInvertidoParalelo() {
     // 2. Validar que la carpeta de libros exista y sea accesible
     if (!fs::exists(carpetaLibros) || !fs::is_directory(carpetaLibros)) {
         cout << "[ERROR] La carpeta de libros '" << carpetaLibros << "' no existe o no es un directorio." << endl;
-        return;
+        return 1;
     }
 
     // 3. Identificar libros *.txt disponibles
@@ -190,21 +144,22 @@ void crearIndiceInvertidoParalelo() {
         }
     } catch (const exception& e) {
         cout << "[ERROR] No se pudo leer el contenido de la carpeta '" << carpetaLibros << "': " << e.what() << endl;
-        return;
+        return 1;
     }
 
     if (archivosEncontrados.empty()) {
         cout << "[ERROR] No se encontraron archivos de texto (*.txt) en la carpeta '" << carpetaLibros << "'." << endl;
-        return;
+        return 1;
     }
 
     sort(archivosEncontrados.begin(), archivosEncontrados.end());
 
     // 4. Asignar IDs y crear archivo de mapa (ID;nombre_libro)
+    asegurarDirectorioPadre(archivoMapa);
     ofstream fMapa(archivoMapa);
     if (!fMapa.is_open()) {
         cout << "[ERROR] No se pudo crear el archivo de mapa: " << archivoMapa << endl;
-        return;
+        return 1;
     }
 
     // Limpiar cola y estructuras globales
@@ -233,7 +188,7 @@ void crearIndiceInvertidoParalelo() {
 
     // 6. Lanzar threads trabajadores
     cout << "\n[INFO] Iniciando " << nThreads << " threads trabajadores..." << endl;
-    auto tInicio = chrono::high_resolution_clock::now();
+    auto tInicio = chrono::steady_clock::now();
 
     vector<thread> workers;
     for (int i = 0; i < nThreads; ++i) {
@@ -247,7 +202,7 @@ void crearIndiceInvertidoParalelo() {
         }
     }
 
-    auto tFin = chrono::high_resolution_clock::now();
+    auto tFin = chrono::steady_clock::now();
     chrono::duration<double> duracion = tFin - tInicio;
 
     // Destruir semáforos
@@ -260,10 +215,11 @@ void crearIndiceInvertidoParalelo() {
 
     // 8. Escribir el índice invertido final
     cout << "[INFO] Escribiendo indice invertido en '" << archivoSalida << "'..." << endl;
+    asegurarDirectorioPadre(archivoSalida);
     ofstream fIndice(archivoSalida);
     if (!fIndice.is_open()) {
         cout << "[ERROR] No se pudo crear el archivo de indice invertido: " << archivoSalida << endl;
-        return;
+        return 1;
     }
 
     // Formato exacto especificado: palabra;(id1,conteo1);(id2,conteo2)...
@@ -284,4 +240,9 @@ void crearIndiceInvertidoParalelo() {
     cout << "  Mapa de IDs generado : " << archivoMapa << endl;
     cout << "  Tiempo transcurrido  : " << duracion.count() << " s" << endl;
     cout << "==========================================" << endl;
+    return 0;
+}
+
+void crearIndiceInvertidoParalelo() {
+    ejecutarGeneradorIndice();
 }

@@ -118,6 +118,9 @@ int main(int argc, char* argv[]) {
         cout << "  6) Conteo texto (usar archivo de consola -f)" << endl;
         cout << "  7) Conteo texto (ingresar nueva ruta)" << endl;
         cout << "  8) Crear indice invertido" << endl;
+        cout << "  9) Buscador SistOpe" << endl;
+        cout << " 10) Analisis de rendimiento del indice invertido" << endl;
+        cout << " 11) Estadisticas del juego multiplayer" << endl;
         cout << "  0) Salir" << endl;
         cout << "===================================" << endl;
 
@@ -127,6 +130,8 @@ int main(int argc, char* argv[]) {
         bool hasPermission = false;
         if (opcion == 0) {
             hasPermission = true;
+        } else if (opcion == 1) {
+            hasPermission = (loggedProfile == "ADMIN"); // Opcion 1 exclusiva para perfil ADMIN
         } else if (loggedProfile == "ADMIN") {
             hasPermission = true; // Perfil ADMIN tiene acceso a todas las opciones del sistema
         } else {
@@ -262,6 +267,55 @@ int main(int argc, char* argv[]) {
             }
             case 8: {
                 crearIndiceInvertidoParalelo();
+                pausar();
+                break;
+            }
+            case 9: {
+                string rutaIndice = obtenerVariableConFallback({"PATH_INDICE_INVERTIDO", "INDICE_FILE"});
+                string rutaMapa = obtenerVariableConFallback({"PATH_MAPA_LIBROS", "MAPA_LIBROS_FILE"});
+                string pathBuscador = obtenerVariableEnvOConfig("PATH_BUSCADOR", "", true);
+
+                if (pathBuscador.empty()) {
+                    cout << "[ERROR] La variable de entorno PATH_BUSCADOR no esta definida." << endl;
+                } else if (!validarArchivoLegible(rutaIndice, "Indice invertido") ||
+                           !validarArchivoLegible(rutaMapa, "Mapa de libros")) {
+                    cout << "[INFO] Ejecute primero la opcion 8 para generar el indice invertido y mapa de libros." << endl;
+                } else {
+                    string exeBuscador = resolverRutaEjecutable(pathBuscador);
+                    if (validarArchivoLegible(exeBuscador, "Programa buscador")) {
+                        string cmd = "\"" + exeBuscador + "\"";
+                        system(cmd.c_str());
+                    }
+                }
+                pausar();
+                break;
+            }
+            case 10: {
+                string pathCoord = obtenerVariableEnvOConfig("PATH_ANALISIS_RENDIMIENTO", "", true);
+                if (pathCoord.empty()) {
+                    cout << "[ERROR] La variable de entorno PATH_ANALISIS_RENDIMIENTO no esta definida." << endl;
+                } else {
+                    string exeCoord = resolverRutaEjecutable(pathCoord);
+                    if (validarArchivoLegible(exeCoord, "Coordinador de rendimiento")) {
+                        string cmd = "\"" + exeCoord + "\"";
+                        system(cmd.c_str());
+                    }
+                }
+                pausar();
+                break;
+            }
+            case 11: {
+                string rutaLogJuego = obtenerVariableConFallback({"PATH_LOG_JUEGO", "GAME_LOG"});
+                string scriptStats = obtenerVariableEnvOConfig("PATH_PYTHON_ESTADISTICAS", "", true);
+                string pythonCmd = obtenerVariableEnvOConfig("PYTHON_CMD", "python", true);
+
+                if (scriptStats.empty()) {
+                    cout << "[ERROR] La variable de entorno PATH_PYTHON_ESTADISTICAS no esta definida." << endl;
+                } else if (validarArchivoLegible(rutaLogJuego, "Log del juego multiplayer") &&
+                           validarArchivoLegible(scriptStats, "Script Python de estadisticas", false)) {
+                    string cmd = pythonCmd + " \"" + scriptStats + "\"";
+                    system(cmd.c_str());
+                }
                 pausar();
                 break;
             }
