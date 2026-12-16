@@ -28,44 +28,61 @@
 
 ## 4.2. Arquitectura del Sistema
 
-```text
-+-----------------------------------------------------------------------+
-|                       SISTEMA PRINCIPAL C++                           |
-|                       (SistOpe / src/main.cpp)                        |
-+---+--------------------+--------------------+--------------------+----+
-    | Opción 1-8         | Opción 9           | Opción 10          | Opción 11
-    | (Heredadas)        v                    v                    v
-    |         +--------------------+  +------------------+  +-------------------+
-    |         | BUSCADOR (Proc. 1) |  | COORDINADOR      |  | ESTADISTICAS      |
-    |         | buscador.cpp       |  | RENDIMIENTO      |  | PYTHON            |
-    |         +---------+----------+  +--------+---------+  | estadisticas_     |
-    |                   | TCP (CACHE_PORT)     | N_THREADS  | juego.py          |
-    |                   v                      v {1..16}    +---------+---------+
-    |         +--------------------+  +------------------+            ^
-    |         | CACHE (Proc. 2)    |  | GENERADOR INDICE |            |
-    |         | LRU/FIFO           |  | generador_indice |            |
-    |         +---------+----------+  +--------+---------+            |
-    |                   | TCP (MOTOR_PORT)     |                      |
-    |                   v (solo en MISS)       v                      |
-    |         +--------------------+  logs/rendimiento_indice.csv     |
-    |         | MOTOR (Proc. 3)    |           |                      |
-    |         | TOPK + Score       |           v                      |
-    |         +---+------------+---+  analisis_rendimiento.py         |
-    |             ^            ^               |                      |
-    |             |            |               v                      |
-    |  indice_invertido.idx  mapa_libros.txt  resultados/             |
-    |                                         rendimiento_indice/*.png|
-    |         logs/buscador.jsonl                                     |
-    |             |                                                   |
-    |             v                                                   |
-    |     analisis_buscador.py ---> resultados/buscador/*.png         |
-    |                                                                 |
-    +---> Opción 3: servidor_juego <=== TCP ===> cliente_juego        |
-                    |                                                 |
-                    +--------------> juego.log (con id_partida) ------+
-                                                                      |
-                                                                      v
-                                              resultados/estadisticas_juego/*.png
+```mermaid
+flowchart TD
+    MAIN["SISTEMA PRINCIPAL C++<br/>SistOpe (src/main.cpp)"]
+
+    subgraph G_HER["Opciones 1–8 · Heredadas (Entregas 1–3)"]
+        HER["Opciones 1–2, 4–8<br/>Admin, Matrices, Texto, Índice"]
+        SRV["servidor_juego<br/>(Opción 3)"]
+        CLI["cliente_juego"]
+        SRV <-->|"TCP"| CLI
+    end
+
+    subgraph G_EST["Opción 11 · Estadísticas del Juego"]
+        LOG_J[("juego.log<br/>(con id_partida)")]
+        PY_J["estadisticas_juego.py<br/>(Python)"]
+        OUT_J["resultados/estadisticas_juego/*.png"]
+        LOG_J --> PY_J
+        PY_J --> OUT_J
+    end
+
+    subgraph G_BUSC["Opción 9 · Buscador SistOpe (IPC)"]
+        BUSC["BUSCADOR (Proc. 1)<br/>buscador.cpp"]
+        CACHE["CACHE (Proc. 2)<br/>LRU / FIFO"]
+        MOTOR["MOTOR (Proc. 3)<br/>TOPK + Score"]
+        IDX[("indice_invertido.idx<br/>mapa_libros.txt")]
+        LOG_B[("logs/buscador.jsonl")]
+        PY_B["analisis_buscador.py"]
+        OUT_B["resultados/buscador/*.png"]
+
+        BUSC -->|"TCP (CACHE_PORT)"| CACHE
+        CACHE -->|"TCP (MOTOR_PORT)<br/>solo en MISS"| MOTOR
+        IDX --> MOTOR
+        BUSC --> LOG_B
+        LOG_B --> PY_B
+        PY_B --> OUT_B
+    end
+
+    subgraph G_REND["Opción 10 · Rendimiento Paralelo"]
+        COORD["COORDINADOR RENDIMIENTO<br/>coordinador_rendimiento"]
+        GEN["GENERADOR ÍNDICE<br/>generador_indice"]
+        LOG_R[("logs/rendimiento_indice.csv")]
+        PY_R["analisis_rendimiento.py"]
+        OUT_R["resultados/rendimiento_indice/*.png"]
+
+        COORD -->|"N_THREADS {1, 2, 4, 8, 16}"| GEN
+        GEN --> LOG_R
+        LOG_R --> PY_R
+        PY_R --> OUT_R
+    end
+
+    MAIN -->|"Opciones 1–2, 4–8"| HER
+    MAIN -->|"Opción 3"| SRV
+    MAIN -->|"Opción 11"| PY_J
+    MAIN -->|"Opción 9"| BUSC
+    MAIN -->|"Opción 10"| COORD
+    SRV --> LOG_J
 ```
 
 ---
